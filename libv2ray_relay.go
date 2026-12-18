@@ -1,7 +1,9 @@
 package libv2ray
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/2dust/AndroidLibXrayLite/relay"
 )
@@ -32,4 +34,31 @@ func (x *CoreController) closeRelays() {
 		_ = server.Close()
 	}
 	x.relays = nil
+}
+
+// MeasureOutboundDelayWithRelays is MeasureOutboundDelay for a config whose outbounds chain to
+// relays; relaysJSON is a JSON array of relay configs, each with its listenPort set.
+func MeasureOutboundDelayWithRelays(configContent string, relaysJSON string, url string) (int64, error) {
+	var raw []json.RawMessage
+	if err := json.Unmarshal([]byte(relaysJSON), &raw); err != nil {
+		return -1, fmt.Errorf("relays: %w", err)
+	}
+	var servers []*relay.Server
+	defer func() {
+		for _, server := range servers {
+			_ = server.Close()
+		}
+	}()
+	for _, item := range raw {
+		cfg, err := relay.ParseConfig(string(item))
+		if err != nil {
+			return -1, err
+		}
+		server, err := relay.Start(cfg)
+		if err != nil {
+			return -1, err
+		}
+		servers = append(servers, server)
+	}
+	return MeasureOutboundDelay(configContent, url)
 }

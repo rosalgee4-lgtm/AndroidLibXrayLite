@@ -33,6 +33,8 @@ type Config struct {
 	SnellObfs         string   `json:"snellObfs"`
 	SnellObfsHost     string   `json:"snellObfsHost"`
 	UDP               bool     `json:"udp"`
+	// ListenPort is the loopback port to serve on; 0 picks a free one.
+	ListenPort int `json:"listenPort"`
 	// The loopback SOCKS5 listener demands these so other apps on the device cannot use it.
 	SocksUser string `json:"socksUser"`
 	SocksPass string `json:"socksPass"`
@@ -111,7 +113,7 @@ func Start(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.ListenPort)))
 	if err != nil {
 		_ = out.Close()
 		return nil, err

@@ -103,3 +103,45 @@ func TestXrayChainsThroughRelay(t *testing.T) {
 		t.Fatalf("got %d bytes through the chain, want %d", len(got), len(want))
 	}
 }
+
+func TestStartRelayHonoursTheRequestedPort(t *testing.T) {
+	listener, _ := net.Listen("tcp", "127.0.0.1:0")
+	want := listener.Addr().(*net.TCPAddr).Port
+	_ = listener.Close()
+	controller := NewCoreController(nil)
+	defer controller.StopLoop()
+	config := fmt.Sprintf(`{"protocol":"snell","server":"127.0.0.1","port":9,"password":"x","listenPort":%d,"socksUser":"u","socksPass":"p"}`, want)
+	got, err := controller.StartRelay(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int(got) != want {
+		t.Fatalf("relay listens on %d, want %d", got, want)
+	}
+}
+
+func TestMeasureOutboundDelayWithRelaysRejectsABrokenRelayList(t *testing.T) {
+	if _, err := MeasureOutboundDelayWithRelays("{}", "not json", "http://127.0.0.1/"); err == nil {
+		t.Fatal("a broken relay list was accepted")
+	}
+}
+
+// TestMeasureOutboundDelayWithRelays probes through a relay that only exists for the probe.
+func TestMeasureOutboundDelayWithRelays(t *testing.T) {
+	target := os.Getenv("RELAY_HTTP_TARGET")
+	if target == "" {
+		t.Skip("RELAY_HTTP_TARGET is not set")
+	}
+	listener, _ := net.Listen("tcp", "127.0.0.1:0")
+	relayPort := listener.Addr().(*net.TCPAddr).Port
+	_ = listener.Close()
+	relays := fmt.Sprintf(`[{"protocol":"snell","server":"127.0.0.1","port":20005,"password":"dev-secret","snellVersion":4,"listenPort":%d,"socksUser":"u","socksPass":"p"}]`, relayPort)
+	config := fmt.Sprintf(`{"outbounds": [{"tag": "proxy", "protocol": "socks", "settings": {"servers": [{"address": "127.0.0.1", "port": %d, "users": [{"user": "u", "pass": "p"}]}]}}]}`, relayPort)
+	delay, err := MeasureOutboundDelayWithRelays(config, relays, target)
+	if err != nil || delay < 0 {
+		t.Fatalf("delay = %d, err = %v", delay, err)
+	}
+	if !refusesConnections(int32(relayPort)) {
+		t.Fatal("the probe's relay outlived it")
+	}
+}
