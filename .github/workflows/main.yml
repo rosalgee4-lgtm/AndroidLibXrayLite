@@ -13,6 +13,10 @@ on:
     branches:
       - main
 
+# The release upload needs write access; a fork's default token is read-only.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
