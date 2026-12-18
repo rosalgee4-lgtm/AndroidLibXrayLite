@@ -16,6 +16,8 @@ import (
 	coreserial "github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
 	browser_dialer "github.com/xtls/xray-core/transport/internet/browser_dialer"
+
+	"github.com/2dust/AndroidLibXrayLite/relay"
 )
 
 // Constants for environment variables
@@ -25,7 +27,7 @@ const (
 	xudpBaseKey          = "xray.xudp.basekey"
 	tunFdKey             = "xray.tun.fd"
 	browserDialerAddress = "xray.browser.dialer"
-	libVersion           = 40 // Library version, update here only
+	libVersion           = 41 // Library version, update here only
 )
 
 // CoreController represents a controller for managing Xray core instance lifecycle
@@ -39,6 +41,7 @@ type CoreController struct {
 	probes        sync.WaitGroup
 	notifications []lifecycleNotification
 	notifying     bool
+	relays        []*relay.Server
 }
 
 type lifecycleNotification struct {
@@ -142,6 +145,8 @@ func (x *CoreController) StartLoop(configContent string, tunFd int32) error {
 
 	instance, err := startCore(configContent, tunFd)
 	if err != nil {
+		// Relays started for this attempt have no core to serve.
+		x.closeRelays()
 		return err
 	}
 	x.instance = instance
@@ -155,6 +160,7 @@ func (x *CoreController) StartLoop(configContent string, tunFd int32) error {
 func (x *CoreController) StopLoop() error {
 	x.mu.Lock()
 	defer x.unlockAndNotify()
+	x.closeRelays()
 	if x.instance == nil {
 		return nil
 	}
